@@ -1,0 +1,145 @@
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
+
+from apps.accounts.models import User
+from apps.common.exceptions import BusinessError
+from apps.consultations.models import Consultation
+from apps.wallet.models import Wallet
+
+Status = Consultation.Status
+EndedBy = Consultation.EndedBy
+EndReason = Consultation.EndReason
+
+MIN_BALANCE_MINUTES = 5
+
+TRANSITIONS = {
+    "assign": ({Status.UNASSIGNED}, Status.ASSIGNED),
+    "accept": ({Status.ASSIGNED}, Status.ACCEPTED_BY_PROVIDER),
+    "start": ({Status.ACCEPTED_BY_PROVIDER}, Status.IN_PROGRESS),
+    "end": ({Status.IN_PROGRESS}, Status.COMPLETED),
+    "cancel": (
+        {Status.UNASSIGNED, Status.ASSIGNED, Status.ACCEPTED_BY_PROVIDER},
+        Status.CANCELLED,
+    ),
+}
+
+
+class InvalidTransition(BusinessError):
+    default_code = "invalid_transition"
+
+
+def _lock(consultation):
+    return Consultation.objects.select_for_update().get(pk=consultation.pk)
+
+
+def _move(consultation, action):
+    allowed_from, target = TRANSITIONS[action]
+    if consultation.status not in allowed_from:
+        raise InvalidTransition(
+            f"Cannot {action} a consultation that is {consultation.status}."
+        )
+    consultation.status = target
+
+
+def _require_user(consultation, actor):
+    if actor.pk != consultation.user_id:
+        raise PermissionDenied("Only the user who booked this consultation can do this.")
+
+
+def _require_provider(consultation, actor):
+    if actor.pk != consultation.provider_id:
+        raise PermissionDenied("Only the assigned provider can do this.")
+
+
+def create_consultation(user):
+    return Consultation.objects.create(user=user)
+
+
+@transaction.atomic
+def assign(consultation, actor, provider_id):
+    consultation = _lock(consultation)
+    _require_user(consultation, actor)
+    _move(consultation, "assign")
+
+    provider = User.objects.filter(
+        pk=provider_id, role=User.Role.PROVIDER, is_active=True, per_minute_rate__isnull=False
+    ).first()
+    if provider is None:
+        raise BusinessError("Provider not found.")
+
+    consultation.provider = provider
+    consultation.save(update_fields=["status", "provider", "updated_at"])
+    return consultation
+
+
+@transaction.atomic
+def accept(consultation, actor):
+    consultation = _lock(consultation)
+    _require_provider(consultation, actor)
+    _move(consultation, "accept")
+    consultation.save(update_fields=["status", "updated_at"])
+    return consultation
+
+
+@transaction.atomic
+def start(consultation, actor):
+    consultation = _lock(consultation)
+    _require_user(consultation, actor)
+    _move(consultation, "start")
+
+    if Consultation.objects.filter(user=actor, status=Status.IN_PROGRESS).exists():
+        raise BusinessError("You already have a consultation in progress.")
+
+    rate = consultation.provider.per_minute_rate
+    wallet = Wallet.objects.select_for_update().get(user=actor)
+    required = rate * MIN_BALANCE_MINUTES
+    if wallet.balance < required:
+        raise BusinessError(
+            f"Minimum balance of {required} ({MIN_BALANCE_MINUTES} minutes) "
+            f"is required to start. Current balance is {wallet.balance}."
+        )
+
+    consultation.per_minute_rate = rate
+    consultation.started_at = timezone.now()
+    try:
+        with transaction.atomic():
+            consultation.save(
+                update_fields=["status", "per_minute_rate", "started_at", "updated_at"]
+            )
+    except IntegrityError:
+        raise BusinessError("You already have a consultation in progress.")
+    return consultation
+
+
+def _finish(consultation, action, ended_by, reason):
+    _move(consultation, action)
+    consultation.ended_at = timezone.now()
+    consultation.ended_by = ended_by
+    consultation.end_reason = reason
+    consultation.save(
+        update_fields=["status", "ended_at", "ended_by", "end_reason", "updated_at"]
+    )
+    return consultation
+
+
+@transaction.atomic
+def end(consultation, actor):
+    consultation = _lock(consultation)
+    if actor.pk == consultation.user_id:
+        return _finish(consultation, "end", EndedBy.USER, EndReason.USER_ENDED)
+    if actor.pk == consultation.provider_id:
+        return _finish(consultation, "end", EndedBy.PROVIDER, EndReason.PROVIDER_ENDED)
+    raise PermissionDenied("You are not part of this consultation.")
+
+
+@transaction.atomic
+def cancel(consultation, actor):
+    consultation = _lock(consultation)
+    if actor.pk == consultation.user_id:
+        ended_by = EndedBy.USER
+    elif actor.pk == consultation.provider_id:
+        ended_by = EndedBy.PROVIDER
+    else:
+        raise PermissionDenied("You are not part of this consultation.")
+    return _finish(consultation, "cancel", ended_by, EndReason.CANCELLED)
