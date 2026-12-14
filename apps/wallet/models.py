@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -69,3 +70,7 @@ class Recharge(models.Model):
 
     def __str__(self):
         return f"{self.reference} ({self.status})"
+
+    @property
+    def expires_at(self):
+        return self.created_at + timedelta(minutes=settings.RECHARGE_EXPIRY_MINUTES)

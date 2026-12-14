@@ -1,6 +1,8 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -66,24 +68,37 @@ def initiate_recharge(user, amount):
     )
 
 
-@transaction.atomic
+def expire_pending_recharges(reference=None, now=None):
+    now = now or timezone.now()
+    cutoff = now - timedelta(minutes=settings.RECHARGE_EXPIRY_MINUTES)
+    stale = Recharge.objects.filter(status=Recharge.Status.PENDING, created_at__lt=cutoff)
+    if reference:
+        stale = stale.filter(reference=reference)
+    # A single conditional UPDATE: a recharge that a callback is completing
+    # right now is no longer pending once its lock is released, so it is skipped.
+    return stale.update(status=Recharge.Status.FAILED, completed_at=now)
+
+
 def process_recharge_callback(reference, status):
-    try:
-        recharge = Recharge.objects.select_for_update().get(reference=reference)
-    except Recharge.DoesNotExist:
-        raise BusinessError("Unknown recharge reference.")
+    expire_pending_recharges(reference=reference)
 
-    # Gateways retry callbacks. Only a pending recharge can change state,
-    # so a repeated success never credits the wallet twice.
-    if recharge.status != Recharge.Status.PENDING:
-        if recharge.status != status:
-            raise BusinessError(f"Recharge is already {recharge.status}.")
+    with transaction.atomic():
+        try:
+            recharge = Recharge.objects.select_for_update().get(reference=reference)
+        except Recharge.DoesNotExist:
+            raise BusinessError("Unknown recharge reference.")
+
+        # Gateways retry callbacks. Only a pending recharge can change state,
+        # so a repeated success never credits the wallet twice.
+        if recharge.status != Recharge.Status.PENDING:
+            if recharge.status != status:
+                raise BusinessError(f"Recharge is already {recharge.status}.")
+            return recharge
+
+        if status == Recharge.Status.SUCCESS:
+            credit(recharge.user, recharge.amount, f"Recharge {recharge.reference}")
+
+        recharge.status = status
+        recharge.completed_at = timezone.now()
+        recharge.save(update_fields=["status", "completed_at"])
         return recharge
-
-    if status == Recharge.Status.SUCCESS:
-        credit(recharge.user, recharge.amount, f"Recharge {recharge.reference}")
-
-    recharge.status = status
-    recharge.completed_at = timezone.now()
-    recharge.save(update_fields=["status", "completed_at"])
-    return recharge

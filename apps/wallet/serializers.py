@@ -18,9 +18,13 @@ class WalletTransactionSerializer(serializers.ModelSerializer):
 
 
 class RechargeSerializer(serializers.ModelSerializer):
+    expires_at = serializers.DateTimeField(read_only=True)
+
     class Meta:
         model = Recharge
-        fields = ["id", "reference", "amount", "status", "created_at", "completed_at"]
+        fields = [
+            "id", "reference", "amount", "status", "created_at", "expires_at", "completed_at",
+        ]
         read_only_fields = ["reference", "status", "created_at", "completed_at"]
         extra_kwargs = {
             "amount": {"min_value": Decimal("1"), "max_value": Decimal("100000")},
