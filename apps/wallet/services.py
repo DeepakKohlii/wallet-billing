@@ -1,9 +1,11 @@
+import uuid
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.common.exceptions import BusinessError
-from apps.wallet.models import Wallet, WalletTransaction
+from apps.wallet.models import Recharge, Wallet, WalletTransaction
 
 
 class InsufficientBalance(BusinessError):
@@ -55,3 +57,33 @@ def debit(user, amount, description=""):
         description=description,
     )
     return wallet
+
+
+def initiate_recharge(user, amount):
+    amount = _validate_amount(amount)
+    return Recharge.objects.create(
+        user=user, amount=amount, reference=f"RCH-{uuid.uuid4().hex[:16].upper()}"
+    )
+
+
+@transaction.atomic
+def process_recharge_callback(reference, status):
+    try:
+        recharge = Recharge.objects.select_for_update().get(reference=reference)
+    except Recharge.DoesNotExist:
+        raise BusinessError("Unknown recharge reference.")
+
+    # Gateways retry callbacks. Only a pending recharge can change state,
+    # so a repeated success never credits the wallet twice.
+    if recharge.status != Recharge.Status.PENDING:
+        if recharge.status != status:
+            raise BusinessError(f"Recharge is already {recharge.status}.")
+        return recharge
+
+    if status == Recharge.Status.SUCCESS:
+        credit(recharge.user, recharge.amount, f"Recharge {recharge.reference}")
+
+    recharge.status = status
+    recharge.completed_at = timezone.now()
+    recharge.save(update_fields=["status", "completed_at"])
+    return recharge
