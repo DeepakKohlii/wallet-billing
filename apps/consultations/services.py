@@ -68,7 +68,7 @@ def assign(consultation, actor, provider_id):
         pk=provider_id, role=User.Role.PROVIDER, is_active=True, per_minute_rate__isnull=False
     ).first()
     if provider is None:
-        raise BusinessError("Provider not found.")
+        raise BusinessError("Provider not found.", code="provider_not_found")
 
     consultation.provider = provider
     consultation.save(update_fields=["status", "provider", "updated_at"])
@@ -91,7 +91,9 @@ def start(consultation, actor):
     _move(consultation, "start")
 
     if Consultation.objects.filter(user=actor, status=Status.IN_PROGRESS).exists():
-        raise BusinessError("You already have a consultation in progress.")
+        raise BusinessError(
+            "You already have a consultation in progress.", code="consultation_in_progress"
+        )
 
     rate = consultation.provider.per_minute_rate
     wallet = Wallet.objects.select_for_update().get(user=actor)
@@ -99,7 +101,8 @@ def start(consultation, actor):
     if wallet.balance < required:
         raise BusinessError(
             f"Minimum balance of {required} ({MIN_BALANCE_MINUTES} minutes) "
-            f"is required to start. Current balance is {wallet.balance}."
+            f"is required to start. Current balance is {wallet.balance}.",
+            code="insufficient_balance",
         )
 
     consultation.per_minute_rate = rate
@@ -110,7 +113,9 @@ def start(consultation, actor):
                 update_fields=["status", "per_minute_rate", "started_at", "updated_at"]
             )
     except IntegrityError:
-        raise BusinessError("You already have a consultation in progress.")
+        raise BusinessError(
+            "You already have a consultation in progress.", code="consultation_in_progress"
+        )
     return consultation
 
 

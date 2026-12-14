@@ -18,7 +18,7 @@ class InsufficientBalance(BusinessError):
 def _validate_amount(amount):
     amount = Decimal(amount)
     if amount <= 0:
-        raise BusinessError("Amount must be greater than zero.")
+        raise BusinessError("Amount must be greater than zero.", code="invalid_amount")
     return amount
 
 
@@ -87,7 +87,10 @@ def initiate_recharge(user, amount, idempotency_key=None):
 
 def _replay(recharge, amount):
     if recharge.amount != amount:
-        raise BusinessError("Idempotency-Key was already used with a different amount.")
+        raise BusinessError(
+            "Idempotency-Key was already used with a different amount.",
+            code="idempotency_key_mismatch",
+        )
     return recharge
 
 
@@ -109,13 +112,15 @@ def process_recharge_callback(reference, status):
         try:
             recharge = Recharge.objects.select_for_update().get(reference=reference)
         except Recharge.DoesNotExist:
-            raise BusinessError("Unknown recharge reference.")
+            raise BusinessError("Unknown recharge reference.", code="recharge_not_found")
 
         # Gateways retry callbacks. Only a pending recharge can change state,
         # so a repeated success never credits the wallet twice.
         if recharge.status != Recharge.Status.PENDING:
             if recharge.status != status:
-                raise BusinessError(f"Recharge is already {recharge.status}.")
+                raise BusinessError(
+                    f"Recharge is already {recharge.status}.", code="recharge_already_processed"
+                )
             return recharge
 
         if status == Recharge.Status.SUCCESS:

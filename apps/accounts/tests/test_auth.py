@@ -31,7 +31,7 @@ def test_register_rejects_weak_password(api_client):
         reverse("register"), {"username": "alice", "password": "123"}, format="json"
     )
     assert res.status_code == 400
-    assert "password" in res.data
+    assert "password" in res.data["errors"]
 
 
 def test_me_requires_token(api_client):
@@ -57,7 +57,7 @@ def test_provider_must_have_rate(api_client):
         format="json",
     )
     assert res.status_code == 400
-    assert "per_minute_rate" in res.data
+    assert "per_minute_rate" in res.data["errors"]
 
 
 def test_user_cannot_have_rate(api_client):
