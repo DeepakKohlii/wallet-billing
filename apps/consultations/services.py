@@ -4,8 +4,10 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.models import User
 from apps.common.exceptions import BusinessError
-from apps.consultations.models import Consultation
+from apps.consultations.models import BillingCharge, Consultation
+from apps.wallet import services as wallet_services
 from apps.wallet.models import Wallet
+from apps.wallet.services import InsufficientBalance
 
 Status = Consultation.Status
 EndedBy = Consultation.EndedBy
@@ -112,25 +114,82 @@ def start(consultation, actor):
     return consultation
 
 
-def _finish(consultation, action, ended_by, reason):
+def _finish(consultation, action, ended_by, reason, now=None):
     _move(consultation, action)
-    consultation.ended_at = timezone.now()
+    consultation.ended_at = now or timezone.now()
     consultation.ended_by = ended_by
     consultation.end_reason = reason
+    if consultation.started_at:
+        consultation.duration_seconds = int(
+            (consultation.ended_at - consultation.started_at).total_seconds()
+        )
     consultation.save(
-        update_fields=["status", "ended_at", "ended_by", "end_reason", "updated_at"]
+        update_fields=[
+            "status", "ended_at", "ended_by", "end_reason", "duration_seconds", "updated_at",
+        ]
     )
     return consultation
+
+
+def _elapsed_minutes(consultation, now):
+    return int((now - consultation.started_at).total_seconds() // 60)
+
+
+def _bill(consultation, now):
+    rate = consultation.per_minute_rate
+    target = _elapsed_minutes(consultation, now)
+
+    for minute in range(consultation.billed_minutes + 1, target + 1):
+        try:
+            wallet_services.debit(
+                consultation.user, rate, f"Consultation #{consultation.pk} minute {minute}"
+            )
+        except InsufficientBalance:
+            break
+        BillingCharge.objects.create(
+            consultation=consultation, minute_number=minute, amount=rate
+        )
+        consultation.billed_minutes = minute
+        consultation.total_billed += rate
+
+    consultation.save(update_fields=["billed_minutes", "total_billed", "updated_at"])
+
+    # The wallet can't pay for the minute that is running now, so stop the
+    # session instead of letting the user talk for free.
+    balance = Wallet.objects.get(user_id=consultation.user_id).balance
+    if balance < rate:
+        _finish(consultation, "end", EndedBy.SYSTEM, EndReason.INSUFFICIENT_BALANCE, now)
+    return consultation
+
+
+@transaction.atomic
+def bill(consultation, now=None):
+    consultation = _lock(consultation)
+    if consultation.status != Status.IN_PROGRESS:
+        raise InvalidTransition(
+            f"Cannot bill a consultation that is {consultation.status}."
+        )
+    return _bill(consultation, now or timezone.now())
 
 
 @transaction.atomic
 def end(consultation, actor):
     consultation = _lock(consultation)
     if actor.pk == consultation.user_id:
-        return _finish(consultation, "end", EndedBy.USER, EndReason.USER_ENDED)
-    if actor.pk == consultation.provider_id:
-        return _finish(consultation, "end", EndedBy.PROVIDER, EndReason.PROVIDER_ENDED)
-    raise PermissionDenied("You are not part of this consultation.")
+        ended_by, reason = EndedBy.USER, EndReason.USER_ENDED
+    elif actor.pk == consultation.provider_id:
+        ended_by, reason = EndedBy.PROVIDER, EndReason.PROVIDER_ENDED
+    else:
+        raise PermissionDenied("You are not part of this consultation.")
+
+    if consultation.status != Status.IN_PROGRESS:
+        _move(consultation, "end")
+
+    now = timezone.now()
+    _bill(consultation, now)
+    if consultation.status == Status.COMPLETED:
+        return consultation
+    return _finish(consultation, "end", ended_by, reason, now)
 
 
 @transaction.atomic

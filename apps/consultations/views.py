@@ -62,6 +62,17 @@ class ConsultationViewSet(
     def end(self, request, pk=None):
         return self._respond(services.end(self.get_object(), request.user))
 
+    @extend_schema(
+        request=None,
+        responses=ConsultationSerializer,
+        description="Charge every fully elapsed minute that has not been billed yet. "
+        "Safe to call repeatedly. Ends the session when the wallet cannot cover the "
+        "next minute.",
+    )
+    @action(detail=True, methods=["post"])
+    def bill(self, request, pk=None):
+        return self._respond(services.bill(self.get_object()))
+
     @extend_schema(request=None, responses=ConsultationSerializer)
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):

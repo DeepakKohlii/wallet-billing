@@ -16,6 +16,9 @@ class ConsultationSerializer(serializers.ModelSerializer):
             "ended_at",
             "ended_by",
             "end_reason",
+            "billed_minutes",
+            "total_billed",
+            "duration_seconds",
             "created_at",
         ]
         read_only_fields = fields

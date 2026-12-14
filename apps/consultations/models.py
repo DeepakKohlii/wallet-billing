@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
@@ -43,6 +45,9 @@ class Consultation(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_by = models.CharField(max_length=10, choices=EndedBy.choices, blank=True)
     end_reason = models.CharField(max_length=24, choices=EndReason.choices, blank=True)
+    billed_minutes = models.PositiveIntegerField(default=0)
+    total_billed = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -58,3 +63,20 @@ class Consultation(models.Model):
 
     def __str__(self):
         return f"Consultation #{self.pk} ({self.status})"
+
+
+class BillingCharge(models.Model):
+    consultation = models.ForeignKey(
+        Consultation, on_delete=models.PROTECT, related_name="charges"
+    )
+    minute_number = models.PositiveIntegerField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["consultation", "minute_number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["consultation", "minute_number"], name="one_charge_per_minute"
+            ),
+        ]
