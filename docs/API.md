@@ -186,7 +186,8 @@ Your recharges, newest first, same fields as above.
 ### `POST /api/wallet/recharges/callback/`
 
 The mock payment gateway calls this. No JWT; it needs the header
-`X-Webhook-Secret` (`dev-webhook-secret` locally; the production value is shared separately).
+`X-Webhook-Secret`: `dev-webhook-secret` locally, `wallet-demo-webhook-secret` on the live
+demo server (published on purpose so the flow can be tested end to end).
 `status` is `success` or `failed`.
 
 ```json
@@ -294,7 +295,7 @@ PROV=$(curl -s -X POST $BASE/api/auth/login/ -H 'Content-Type: application/json'
 
 curl -s -X POST $BASE/api/wallet/recharges/ -H "Authorization: Bearer $USER" \
   -H 'Content-Type: application/json' -d '{"amount":"500"}'
-curl -s -X POST $BASE/api/wallet/recharges/callback/ -H 'X-Webhook-Secret: <secret>' \
+curl -s -X POST $BASE/api/wallet/recharges/callback/ -H 'X-Webhook-Secret: wallet-demo-webhook-secret' \
   -H 'Content-Type: application/json' -d '{"reference":"RCH-...","status":"success"}'
 
 curl -s -X POST $BASE/api/consultations/ -H "Authorization: Bearer $USER"

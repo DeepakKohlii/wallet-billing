@@ -82,7 +82,7 @@ GitHub Actions runs the suite against PostgreSQL on every push.
 4. Recharge: `POST /api/wallet/recharges/` with `{"amount": "500"}` and copy the `reference`.
 5. Complete it as the gateway: `POST /api/wallet/recharges/callback/` with header
    `X-Webhook-Secret: dev-webhook-secret` and `{"reference": "...", "status": "success"}`.
-   On the live server the secret is different and available on request.
+   On the live server use `wallet-demo-webhook-secret` (see [the note below](#live-demo-webhook-secret)).
 6. `POST /api/consultations/`, then `/{id}/assign/` with `{"provider_id": ...}`.
 7. Log in as the provider and `POST /{id}/accept/`.
 8. Back as the user: `POST /{id}/start/`, wait a minute, `POST /{id}/bill/`, then `/{id}/end/`.
@@ -92,7 +92,7 @@ GitHub Actions runs the suite against PostgreSQL on every push.
 1. Import `postman/wallet-billing.postman_collection.json`.
 2. Import `postman/production.postman_environment.json` (live server) or
    `postman/local.postman_environment.json` (`http://localhost:8000`) and select it.
-3. Set `webhookSecret` in the environment (`dev-webhook-secret` locally).
+3. Both environments already contain the right `webhookSecret`.
 4. Run the folders in order, or the whole collection with the Collection Runner. Tokens, ids and
    the recharge reference are saved automatically, and each request checks its own response.
 
@@ -166,6 +166,14 @@ postman/               Postman collection and environments
 The live instance runs `docker-compose.prod.yml` (gunicorn + PostgreSQL) behind Caddy for
 HTTPS, with the two commands above in cron. Secrets come from a server-side `.env`; see
 `.env.example` for the keys.
+
+### Live demo webhook secret
+
+The live server accepts `X-Webhook-Secret: wallet-demo-webhook-secret`. It is published on
+purpose so reviewers can play the payment gateway and run the whole flow (a session cannot
+start without a recharged wallet). It only moves demo money on a demo server. The application
+reads the secret from `RECHARGE_WEBHOOK_SECRET` and compares it in constant time; a real
+deployment would keep it private and verify an HMAC signature from the gateway instead.
 
 ## Use of AI tools
 
