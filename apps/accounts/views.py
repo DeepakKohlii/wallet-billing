@@ -1,4 +1,5 @@
 from rest_framework import generics, permissions
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.accounts.models import User
 from apps.accounts.serializers import ProviderSerializer, RegisterSerializer, UserSerializer
@@ -8,6 +9,15 @@ class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
+    throttle_scope = "auth"
+
+
+class LoginView(TokenObtainPairView):
+    throttle_scope = "auth"
+
+
+class RefreshView(TokenRefreshView):
+    throttle_scope = "auth"
 
 
 class MeView(generics.RetrieveUpdateAPIView):
