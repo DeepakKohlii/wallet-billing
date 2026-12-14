@@ -38,7 +38,7 @@ def test_recharge_exposes_expiry(auth_client):
 def test_callback_within_window_succeeds(api_client, make_user):
     user = make_user()
     with at(0):
-        recharge = services.initiate_recharge(user, Decimal("500"))
+        recharge, _ = services.initiate_recharge(user, Decimal("500"))
     with at(29):
         res = callback(api_client, recharge.reference)
     assert res.data["status"] == "success"
@@ -49,7 +49,7 @@ def test_callback_within_window_succeeds(api_client, make_user):
 def test_success_callback_after_expiry_is_rejected(api_client, make_user):
     user = make_user()
     with at(0):
-        recharge = services.initiate_recharge(user, Decimal("500"))
+        recharge, _ = services.initiate_recharge(user, Decimal("500"))
     with at(31):
         res = callback(api_client, recharge.reference)
 
@@ -64,11 +64,11 @@ def test_success_callback_after_expiry_is_rejected(api_client, make_user):
 def test_command_expires_only_stale_pending(make_user):
     user = make_user()
     with at(0):
-        stale = services.initiate_recharge(user, Decimal("100"))
-        paid = services.initiate_recharge(user, Decimal("200"))
+        stale, _ = services.initiate_recharge(user, Decimal("100"))
+        paid, _ = services.initiate_recharge(user, Decimal("200"))
         services.process_recharge_callback(paid.reference, Recharge.Status.SUCCESS)
     with at(20):
-        fresh = services.initiate_recharge(user, Decimal("300"))
+        fresh, _ = services.initiate_recharge(user, Decimal("300"))
 
     out = StringIO()
     with at(35):

@@ -33,15 +33,32 @@ class WalletTransactionListView(generics.ListAPIView):
         return WalletTransaction.objects.filter(wallet__user=self.request.user)
 
 
+IDEMPOTENCY_HEADER = OpenApiParameter(
+    "Idempotency-Key",
+    OpenApiTypes.STR,
+    OpenApiParameter.HEADER,
+    description="Optional. Retrying with the same key returns the original recharge "
+    "instead of creating a new one.",
+)
+
+
 class RechargeListCreateView(generics.ListCreateAPIView):
     serializer_class = RechargeSerializer
 
     def get_queryset(self):
         return Recharge.objects.filter(user=self.request.user)
 
-    def perform_create(self, serializer):
-        serializer.instance = services.initiate_recharge(
-            self.request.user, serializer.validated_data["amount"]
+    @extend_schema(parameters=[IDEMPOTENCY_HEADER], responses={201: RechargeSerializer})
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        key = request.headers.get("Idempotency-Key", "").strip()[:64] or None
+        recharge, created = services.initiate_recharge(
+            request.user, serializer.validated_data["amount"], idempotency_key=key
+        )
+        return Response(
+            RechargeSerializer(recharge).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 

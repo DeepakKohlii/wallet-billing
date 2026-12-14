@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.common.exceptions import BusinessError
@@ -61,11 +61,34 @@ def debit(user, amount, description=""):
     return wallet
 
 
-def initiate_recharge(user, amount):
+def initiate_recharge(user, amount, idempotency_key=None):
+    """Returns (recharge, created). A repeated idempotency key returns the original."""
     amount = _validate_amount(amount)
-    return Recharge.objects.create(
-        user=user, amount=amount, reference=f"RCH-{uuid.uuid4().hex[:16].upper()}"
-    )
+
+    if idempotency_key:
+        existing = Recharge.objects.filter(user=user, idempotency_key=idempotency_key).first()
+        if existing:
+            return _replay(existing, amount), False
+
+    try:
+        with transaction.atomic():
+            recharge = Recharge.objects.create(
+                user=user,
+                amount=amount,
+                idempotency_key=idempotency_key or None,
+                reference=f"RCH-{uuid.uuid4().hex[:16].upper()}",
+            )
+    except IntegrityError:
+        # Two requests with the same key raced; the other one won.
+        existing = Recharge.objects.get(user=user, idempotency_key=idempotency_key)
+        return _replay(existing, amount), False
+    return recharge, True
+
+
+def _replay(recharge, amount):
+    if recharge.amount != amount:
+        raise BusinessError("Idempotency-Key was already used with a different amount.")
+    return recharge
 
 
 def expire_pending_recharges(reference=None, now=None):
