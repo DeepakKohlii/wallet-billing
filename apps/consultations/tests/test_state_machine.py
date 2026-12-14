@@ -179,3 +179,30 @@ def test_other_provider_cannot_accept(auth_client, make_user, user_api, provider
 def test_outsiders_cannot_see_consultation(auth_client, make_user, accepted):
     outsider = make_user("eve")
     assert auth_client(outsider).get(url("detail", accepted)).status_code == 404
+
+
+def test_provider_cannot_be_in_two_sessions(
+    auth_client, make_user, provider, provider_api, user_api, accepted
+):
+    user_api.post(url("start", accepted))
+
+    other = make_user("bob")
+    wallet_services.credit(other, Decimal("1000"))
+    other_api = auth_client(other)
+    pk = other_api.post(url("list")).data["id"]
+    other_api.post(url("assign", pk), {"provider_id": provider.pk}, format="json")
+    provider_api.post(url("accept", pk))
+
+    res = other_api.post(url("start", pk))
+    assert res.status_code == 400
+    assert res.data["code"] == "provider_busy"
+
+    user_api.post(url("end", accepted))
+    assert other_api.post(url("start", pk)).status_code == 200
+
+
+def test_provider_can_accept_while_busy(user_api, provider_api, provider, accepted):
+    user_api.post(url("start", accepted))
+    second = user_api.post(url("list")).data["id"]
+    user_api.post(url("assign", second), {"provider_id": provider.pk}, format="json")
+    assert provider_api.post(url("accept", second)).status_code == 200

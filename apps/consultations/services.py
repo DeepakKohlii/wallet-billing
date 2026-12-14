@@ -84,16 +84,24 @@ def accept(consultation, actor):
     return consultation
 
 
+def _ensure_not_busy(consultation):
+    active = Consultation.objects.filter(status=Status.IN_PROGRESS).exclude(pk=consultation.pk)
+    if active.filter(user_id=consultation.user_id).exists():
+        raise BusinessError(
+            "You already have a consultation in progress.", code="consultation_in_progress"
+        )
+    if active.filter(provider_id=consultation.provider_id).exists():
+        raise BusinessError(
+            "This provider is already in another consultation.", code="provider_busy"
+        )
+
+
 @transaction.atomic
 def start(consultation, actor):
     consultation = _lock(consultation)
     _require_user(consultation, actor)
     _move(consultation, "start")
-
-    if Consultation.objects.filter(user=actor, status=Status.IN_PROGRESS).exists():
-        raise BusinessError(
-            "You already have a consultation in progress.", code="consultation_in_progress"
-        )
+    _ensure_not_busy(consultation)
 
     rate = consultation.provider.per_minute_rate
     wallet = Wallet.objects.select_for_update().get(user=actor)
@@ -113,9 +121,10 @@ def start(consultation, actor):
                 update_fields=["status", "per_minute_rate", "started_at", "updated_at"]
             )
     except IntegrityError:
-        raise BusinessError(
-            "You already have a consultation in progress.", code="consultation_in_progress"
-        )
+        # Another session started at the same moment; the partial unique
+        # indexes caught it, so report which side is busy.
+        _ensure_not_busy(consultation)
+        raise
     return consultation
 
 

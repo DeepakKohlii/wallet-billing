@@ -59,6 +59,11 @@ class Consultation(models.Model):
                 condition=models.Q(status="in_progress"),
                 name="one_active_consultation_per_user",
             ),
+            models.UniqueConstraint(
+                fields=["provider"],
+                condition=models.Q(status="in_progress"),
+                name="one_active_consultation_per_provider",
+            ),
         ]
 
     def __str__(self):
