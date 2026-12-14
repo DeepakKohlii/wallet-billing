@@ -21,11 +21,14 @@ services:
     mem_limit: 384m
     command: >
       sh -c "python manage.py migrate --noinput &&
+             python manage.py createcachetable &&
              gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --access-logfile -"
     env_file: .env
     environment:
       DATABASE_URL: postgres://wallet:${POSTGRES_PASSWORD}@wallet-db:5432/wallet_billing
       DJANGO_DEBUG: "0"
+      DJANGO_CACHE_TABLE: django_cache
+      DJANGO_NUM_PROXIES: "1"
     depends_on:
       wallet-db:
         condition: service_healthy
