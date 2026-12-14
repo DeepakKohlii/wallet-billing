@@ -2,7 +2,7 @@ import hmac
 
 from django.conf import settings
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.response import Response
@@ -71,10 +71,24 @@ class RechargeCallbackView(APIView):
         responses=RechargeSerializer,
         parameters=[
             OpenApiParameter(
-                "X-Webhook-Secret", OpenApiTypes.STR, OpenApiParameter.HEADER, required=True
+                "X-Webhook-Secret",
+                OpenApiTypes.STR,
+                OpenApiParameter.HEADER,
+                required=True,
+                description=(
+                    "Live demo server: `wallet-demo-webhook-secret`. "
+                    "Local: `dev-webhook-secret`."
+                ),
+                examples=[
+                    OpenApiExample("Live demo", value="wallet-demo-webhook-secret"),
+                    OpenApiExample("Local", value="dev-webhook-secret"),
+                ],
             )
         ],
-        description="Mock payment gateway callback. Safe to call multiple times.",
+        description=(
+            "Mock payment gateway callback. Safe to call multiple times. "
+            "Use the `reference` returned by initiate recharge, and the webhook secret below."
+        ),
     )
     def post(self, request):
         secret = request.headers.get("X-Webhook-Secret", "")
