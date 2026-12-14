@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -11,8 +13,12 @@ def api_client():
 
 @pytest.fixture
 def make_user(db):
-    def _make(username="alice", role=User.Role.USER, password="Str0ngPass!"):
-        return User.objects.create_user(username=username, password=password, role=role)
+    def _make(username="alice", role=User.Role.USER, password="Str0ngPass!", **extra):
+        if role == User.Role.PROVIDER:
+            extra.setdefault("per_minute_rate", Decimal("50"))
+        return User.objects.create_user(
+            username=username, password=password, role=role, **extra
+        )
 
     return _make
 
@@ -26,3 +32,17 @@ def auth_client(make_user):
         return client
 
     return _client
+
+
+@pytest.fixture
+def provider(make_user):
+    return make_user("dr_bob", role=User.Role.PROVIDER, per_minute_rate=Decimal("50"))
+
+
+@pytest.fixture
+def funded_user(make_user):
+    from apps.wallet import services as wallet_services
+
+    user = make_user("alice")
+    wallet_services.credit(user, Decimal("1000"), "test funds")
+    return user

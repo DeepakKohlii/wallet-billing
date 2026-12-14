@@ -7,7 +7,12 @@ pytestmark = pytest.mark.django_db
 def test_register_and_login(api_client):
     res = api_client.post(
         reverse("register"),
-        {"username": "alice", "password": "Str0ngPass!", "role": "PROVIDER"},
+        {
+            "username": "alice",
+            "password": "Str0ngPass!",
+            "role": "PROVIDER",
+            "per_minute_rate": "50",
+        },
         format="json",
     )
     assert res.status_code == 201
@@ -43,3 +48,41 @@ def test_me_with_token(api_client, make_user):
     assert res.status_code == 200
     assert res.data["username"] == "alice"
     assert res.data["role"] == "USER"
+
+
+def test_provider_must_have_rate(api_client):
+    res = api_client.post(
+        reverse("register"),
+        {"username": "dr_bob", "password": "Str0ngPass!", "role": "PROVIDER"},
+        format="json",
+    )
+    assert res.status_code == 400
+    assert "per_minute_rate" in res.data
+
+
+def test_user_cannot_have_rate(api_client):
+    res = api_client.post(
+        reverse("register"),
+        {"username": "alice", "password": "Str0ngPass!", "per_minute_rate": "50"},
+        format="json",
+    )
+    assert res.status_code == 400
+
+
+def test_provider_can_update_rate(auth_client, make_user):
+    provider = make_user("dr_bob", role="PROVIDER")
+    res = auth_client(provider).patch(reverse("me"), {"per_minute_rate": "75"}, format="json")
+    assert res.status_code == 200
+    assert res.data["per_minute_rate"] == "75.00"
+
+
+def test_user_cannot_update_rate(auth_client):
+    res = auth_client().patch(reverse("me"), {"per_minute_rate": "75"}, format="json")
+    assert res.status_code == 400
+
+
+def test_list_providers(auth_client, make_user):
+    make_user("dr_bob", role="PROVIDER")
+    res = auth_client().get(reverse("providers"))
+    assert res.status_code == 200
+    assert [p["username"] for p in res.data] == ["dr_bob"]
