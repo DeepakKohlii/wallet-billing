@@ -100,3 +100,9 @@ def test_duplicate_recharge_conflict_code(api_client, make_user):
     res = api_client.post(url, {"reference": recharge.reference, "status": "success"}, **headers)
 
     assert res.data["code"] == "recharge_already_processed"
+
+
+def test_root_redirects_to_docs(client):
+    res = client.get("/")
+    assert res.status_code == 302
+    assert res.url == "/api/docs/"
