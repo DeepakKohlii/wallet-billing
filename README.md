@@ -6,8 +6,11 @@ Django + DRF backend for paid 1:1 consultations: a prepaid wallet with a mock re
 a session state machine, per-minute billing and automatic termination when the wallet runs
 out.
 
-**Live API docs:** https://wallet.32-237-74-138.sslip.io/api/docs/
+**Live API:** https://wallet.32-237-74-138.sslip.io (Swagger UI at
+[/api/docs/](https://wallet.32-237-74-138.sslip.io/api/docs/))
 
+- [API reference with request and response examples](docs/API.md)
+- [Postman collection](postman/) for the live and local servers
 - [Implementation decisions](docs/DECISIONS.md)
 - [State machine, billing flow and ER diagrams](docs/diagrams.md)
 
@@ -84,7 +87,21 @@ GitHub Actions runs the suite against PostgreSQL on every push.
 7. Log in as the provider and `POST /{id}/accept/`.
 8. Back as the user: `POST /{id}/start/`, wait a minute, `POST /{id}/bill/`, then `/{id}/end/`.
 
+## Postman
+
+1. Import `postman/wallet-billing.postman_collection.json`.
+2. Import `postman/production.postman_environment.json` (live server) or
+   `postman/local.postman_environment.json` (`http://localhost:8000`) and select it.
+3. Set `webhookSecret` in the environment (`dev-webhook-secret` locally).
+4. Run the folders in order, or the whole collection with the Collection Runner. Tokens, ids and
+   the recharge reference are saved automatically, and each request checks its own response.
+
+The collection covers every endpoint: auth, wallet, recharge with an idempotent retry and a
+duplicate callback, the full consultation lifecycle, an invalid transition and error cases.
+
 ## Endpoints
+
+Full details and examples are in [docs/API.md](docs/API.md).
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
@@ -140,7 +157,8 @@ apps/accounts/         custom user with role, JWT endpoints
 apps/wallet/           wallet, ledger, recharges, webhook
 apps/consultations/    sessions, state machine, billing, management commands
 apps/common/           permissions, pagination, error handler
-docs/                  decisions and diagrams
+docs/                  API reference, decisions and diagrams
+postman/               Postman collection and environments
 ```
 
 ## Deployment
