@@ -85,4 +85,4 @@ def test_list_providers(auth_client, make_user):
     make_user("dr_bob", role="PROVIDER")
     res = auth_client().get(reverse("providers"))
     assert res.status_code == 200
-    assert [p["username"] for p in res.data] == ["dr_bob"]
+    assert [p["username"] for p in res.data["results"]] == ["dr_bob"]

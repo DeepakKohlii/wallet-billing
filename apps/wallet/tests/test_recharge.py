@@ -109,8 +109,8 @@ def test_list_shows_only_own_recharges(auth_client, make_user):
 
     res = auth_client(alice).get(reverse("recharges"))
 
-    assert len(res.data) == 1
-    assert res.data[0]["amount"] == "100.00"
+    assert res.data["count"] == 1
+    assert res.data["results"][0]["amount"] == "100.00"
 
 
 def initiate(client, amount, key=None):

@@ -31,5 +31,27 @@ def test_transactions_only_show_own(auth_client, make_user):
     res = auth_client(alice).get(reverse("wallet-transactions"))
 
     assert res.status_code == 200
-    assert len(res.data) == 1
-    assert res.data[0]["amount"] == "100.00"
+    assert res.data["count"] == 1
+    assert res.data["results"][0]["amount"] == "100.00"
+
+
+def test_transactions_are_paginated(auth_client, make_user):
+    user = make_user()
+    for _ in range(25):
+        services.credit(user, Decimal("10"))
+    client = auth_client(user)
+
+    first = client.get(reverse("wallet-transactions"))
+    assert first.data["count"] == 25
+    assert len(first.data["results"]) == 20
+    assert first.data["next"] is not None
+
+    second = client.get(reverse("wallet-transactions"), {"page": 2})
+    assert len(second.data["results"]) == 5
+    assert second.data["next"] is None
+
+    custom = client.get(reverse("wallet-transactions"), {"page_size": 5})
+    assert len(custom.data["results"]) == 5
+
+    capped = client.get(reverse("wallet-transactions"), {"page_size": 1000})
+    assert len(capped.data["results"]) == 25
