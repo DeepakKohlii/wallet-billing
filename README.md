@@ -6,8 +6,8 @@ Django + DRF backend for paid 1:1 consultations: a prepaid wallet with a mock re
 a session state machine, per-minute billing and automatic termination when the wallet runs
 out.
 
-**Live API:** https://wallet.32-237-74-138.sslip.io (Swagger UI at
-[/api/docs/](https://wallet.32-237-74-138.sslip.io/api/docs/))
+**Live API:** https://wallet.54-66-123-141.sslip.io (Swagger UI at
+[/api/docs/](https://wallet.54-66-123-141.sslip.io/api/docs/))
 
 - [API reference with request and response examples](docs/API.md)
 - [Postman collection](postman/) for the live and local servers

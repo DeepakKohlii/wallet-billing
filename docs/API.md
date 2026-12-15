@@ -2,7 +2,7 @@
 
 | Environment | Base URL |
 |---|---|
-| Production | `https://wallet.32-237-74-138.sslip.io` |
+| Production | `https://wallet.54-66-123-141.sslip.io` |
 | Local | `http://localhost:8000` |
 
 - Interactive docs: `/api/docs/` (Swagger UI). OpenAPI schema: `/api/schema/`.
@@ -281,7 +281,7 @@ billed even if no client calls this.
 ## Full flow with curl
 
 ```bash
-BASE=https://wallet.32-237-74-138.sslip.io
+BASE=https://wallet.54-66-123-141.sslip.io
 
 curl -s -X POST $BASE/api/auth/register/ -H 'Content-Type: application/json' \
   -d '{"username":"dr_bob","password":"Str0ngPass!","role":"PROVIDER","per_minute_rate":"50"}'
